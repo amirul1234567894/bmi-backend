@@ -13,12 +13,10 @@ from pydantic import BaseModel, Field, field_validator
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# ✅ MUST: API KEY from ENV (no default)
 API_KEY = os.environ.get("BMI_API_KEY")
 if not API_KEY:
     raise RuntimeError("❌ BMI_API_KEY not set in environment variables")
 
-# ✅ ONLY your frontend domain (change later)
 ALLOWED_ORIGINS = os.environ.get(
     "ALLOWED_ORIGINS",
     "http://localhost:5500"
@@ -47,11 +45,10 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["POST"],
+    allow_methods=["GET", "POST"],  # ✅ GET যোগ করা হয়েছে warm-up এর জন্য
     allow_headers=["Content-Type", "x-api-key"],
 )
 
-# ✅ SECURITY HEADERS FIXED
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     start = time.time()
@@ -68,7 +65,6 @@ async def security_headers(request: Request, call_next):
 
     return response
 
-# API KEY CHECK
 def verify_api_key(x_api_key: Annotated[str | None, Header()] = None):
     import hmac
     if not x_api_key:
@@ -86,6 +82,12 @@ class BMIRequest(BaseModel):
         if not math.isfinite(val):
             raise ValueError("Invalid number")
         return val
+
+# ✅ নতুন route — Render cold start warm-up এর জন্য
+# API key লাগবে না, শুধু server জাগিয়ে রাখার কাজ করে
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
 
 @app.post("/calculate", dependencies=[Depends(verify_api_key)])
 async def calculate(data: BMIRequest, request: Request):
